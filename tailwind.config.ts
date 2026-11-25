@@ -1,7 +1,7 @@
 import type { Config } from "tailwindcss";
 
 export default {
-  darkMode: false, // Disable dark mode completely
+  darkMode: "selector",
   content: ["./client/**/*.{ts,tsx}"],
   prefix: "",
   theme: {

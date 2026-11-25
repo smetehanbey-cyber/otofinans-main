@@ -156,17 +156,8 @@ export default function Admin() {
   // Login Screen
   if (!isLoggedIn) {
     return (
-      <div className="fixed inset-0 flex items-center justify-center p-4" style={{ backgroundColor: 'rgba(0, 0, 0, 0.3)', colorScheme: 'light', color: '#000000' }}>
+      <div className="fixed inset-0 flex items-center justify-center p-4" style={{ backgroundColor: 'rgba(0, 0, 0, 0.3)', color: '#000000' }}>
         <style>{`
-          * {
-            background-color: #ffffff !important;
-            color-scheme: light !important;
-          }
-          html, body {
-            background-color: #ffffff !important;
-            color-scheme: light !important;
-            color: #000000 !important;
-          }
           @keyframes shake {
             0%, 100% { transform: translateX(0); }
             10%, 30%, 50%, 70%, 90% { transform: translateX(-10px); }
@@ -175,23 +166,8 @@ export default function Admin() {
           .shake-animation {
             animation: shake 0.6s ease-in-out;
           }
-          /* Force white backgrounds on Android */
           .login-card {
-            background-color: #ffffff !important;
             box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.35), 0 0 0 1px rgba(0, 0, 0, 0.05) !important;
-          }
-          .login-card input,
-          .login-card label,
-          .login-card button {
-            color-scheme: light;
-          }
-          /* Input styling fix for Android */
-          .login-card input[type="text"] {
-            -webkit-appearance: none;
-            -moz-appearance: none;
-            appearance: none;
-            background-color: #ffffff !important;
-            color: #000000 !important;
           }
         `}</style>
 
@@ -235,7 +211,6 @@ export default function Admin() {
                   style={{
                     backgroundColor: '#ffffff',
                     color: '#0f367e',
-                    colorScheme: 'light',
                     WebkitAppearance: 'none',
                     appearance: 'none',
                     letterSpacing: '14px',
@@ -273,7 +248,7 @@ export default function Admin() {
   }
 
   return (
-    <div className="min-h-screen flex flex-col" style={{ backgroundColor: '#ffffff', colorScheme: 'light' }}>
+    <div className="min-h-screen flex flex-col" style={{ backgroundColor: '#ffffff' }}>
       <Header />
 
       {/* Main Content - with padding for bottom nav */}

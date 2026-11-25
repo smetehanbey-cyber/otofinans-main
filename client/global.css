@@ -109,11 +109,7 @@
 }
 
 @layer base {
-  /* Disable dark mode completely - force light mode everywhere */
   html, :root {
-    color-scheme: light only !important;
-    background-color: #ffffff !important;
-    background: #ffffff !important;
     -webkit-text-size-adjust: 100% !important;
     -ms-text-size-adjust: 100% !important;
     text-size-adjust: 100% !important;
@@ -133,9 +129,6 @@
 
   body {
     @apply bg-background text-foreground font-montserrat;
-    background-color: #ffffff !important;
-    background: #ffffff !important;
-    color-scheme: light only !important;
     margin: 0 !important;
     padding: 0 !important;
     width: 100% !important;
@@ -156,25 +149,9 @@
     scrollbar-width: none !important;
   }
 
-  /* Override system dark mode preferences */
-  @media (prefers-color-scheme: dark) {
-    html, body, :root, * {
-      color-scheme: light !important;
-      background-color: #ffffff !important;
-      background: #ffffff !important;
-    }
-  }
-
-  /* Disable Tailwind dark mode class */
-  .dark {
-    display: none !important;
-  }
-
-  /* Override input dark mode styling */
   input, textarea, select {
-    background-color: #ffffff !important;
-    color: #000000 !important;
-    color-scheme: light !important;
+    background-color: #ffffff;
+    color: #000000;
     font-size: 16px !important;
     -webkit-appearance: none;
     -moz-appearance: none;
@@ -307,8 +284,6 @@
       -webkit-appearance: none;
       -moz-appearance: none;
       appearance: none;
-      background-color: #ffffff !important;
-      color: #000000 !important;
     }
 
     button {

@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="en" style="color-scheme: light only !important;">
+<html lang="en">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta name="color-scheme" content="light only" />
+    <meta name="color-scheme" content="only light" />
     <meta name="theme-color" content="#ffffff" />
     <meta name="apple-mobile-web-app-status-bar-style" content="white" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -27,11 +27,8 @@
         font-display: fallback;
       }
 
-      /* Force light mode everywhere - disable dark mode completely */
-      html, body, :root {
-        color-scheme: light only !important;
-        background-color: #ffffff !important;
-        background: #ffffff !important;
+      html, body {
+        background-color: #ffffff;
         margin: 0;
         padding: 0;
         width: 100%;
@@ -40,16 +37,8 @@
 
       /* Prevent layout shift from scrollbar */
       html {
+        color-scheme: only light;
         overflow-y: scroll;
-      }
-
-      /* Override system dark mode preferences */
-      @media (prefers-color-scheme: dark) {
-        html, body, :root {
-          color-scheme: light !important;
-          background-color: #ffffff !important;
-          background: #ffffff !important;
-        }
       }
     </style>
     <title>OtoFinans</title>
