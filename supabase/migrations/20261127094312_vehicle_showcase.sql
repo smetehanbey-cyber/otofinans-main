@@ -43,4 +43,4 @@ end;
 $$;
 
 revoke all on function public.save_showcase_vehicle(text, uuid, text, text, text) from public;
-grant execute on function public.save_showcase_vehicle(text, uuid, text, text, text) to anon, authenticated;
+revoke all on function public.save_showcase_vehicle(text, uuid, text, text, text) from anon, authenticated;
