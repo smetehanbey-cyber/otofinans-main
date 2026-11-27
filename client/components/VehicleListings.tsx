@@ -5,6 +5,7 @@ import {
   ChevronRight,
   Pencil,
   Plus,
+  Trash2,
   X,
 } from "lucide-react";
 import {
@@ -17,28 +18,9 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
-import { getShowcaseAdminPin } from "@/lib/showcase-admin";
+import { getShowcaseToken, usePanelSession } from "@/lib/showcase-admin";
+import { loadShowcaseListings, type Listing } from "@/lib/showcase-listings";
 import { supabase } from "@/lib/supabase";
-
-type Listing = {
-  key: string;
-  listing_number: string;
-  vehicle: string;
-  image_url: string;
-};
-
-const defaults: Listing[] = [
-  ["1339223539", "2011 Volkswagen Touareg"],
-  ["1345559403", "2011 BMW X5"],
-  ["1350947810", "2021 Fiat Egea"],
-  ["1350995573", "2015 Volkswagen Polo"],
-  ["1351066847", "2016 Peugeot 3008"],
-].map(([number, vehicle]) => ({
-  key: "00000000-0000-4000-8000-" + number.padStart(12, "0"),
-  listing_number: number,
-  vehicle,
-  image_url: "/assets/vehicle-listings/" + number + ".jpg",
-}));
 
 const iconButton =
   "grid size-11 shrink-0 place-items-center rounded-full bg-blue-950/90 text-white hover:bg-blue-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2";
@@ -58,8 +40,8 @@ function ListingEditor({
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const adminPin = getShowcaseAdminPin();
-    if (!adminPin || busy) return;
+    const token = getShowcaseToken();
+    if (!token || busy) return;
 
     const form = new FormData(event.currentTarget);
     const listingNumber = String(form.get("number")).trim();
@@ -100,15 +82,26 @@ function ListingEditor({
         vehicle,
         image_url: image,
       };
-      const { error: saveError } = await supabase.rpc("save_showcase_vehicle", {
-        admin_pin: adminPin,
+      const { error: saveError } = await supabase.rpc("change_showcase_vehicle", {
+        operation: listing ? "edit" : "add",
+        session_token: token,
         vehicle_key: next.key,
         number_value: next.listing_number,
         vehicle_name: next.vehicle,
         image_value: next.image_url,
       });
+      if (saveError?.code === "P0002") {
+        setError("Bu ilan vitrinden kaldırılmış. Güncel liste için sayfayı yenileyin.");
+        return;
+      }
       if (saveError?.code === "PGRST202") {
         setError("Vitrin kayıt altyapısı henüz veritabanında etkin değil.");
+        return;
+      }
+      if (saveError?.code === "42501") {
+        setError(
+          "Bu işlem için aktif bir yetkili PIN’iyle giriş yapmalısınız.",
+        );
         return;
       }
       if (saveError) throw saveError;
@@ -181,49 +174,75 @@ function ListingEditor({
 }
 
 export default function VehicleListings() {
-  const canEdit = Boolean(getShowcaseAdminPin());
-  const [saved, setSaved] = useState<Listing[]>([]);
+  const { user } = usePanelSession();
+  const canManage = Boolean(user && getShowcaseToken());
+  const [listings, setListings] = useState<Listing[] | null>(null);
+  const [loadAttempt, setLoadAttempt] = useState(0);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [deleting, setDeleting] = useState<string | null>(null);
+  const [deleteError, setDeleteError] = useState("");
   const [activeIndex, setActiveIndex] = useState<number | null>(null);
   const [editor, setEditor] = useState<{ listing: Listing | null } | null>(
     null,
   );
   const touchStart = useRef<{ x: number; y: number } | null>(null);
   const opener = useRef<HTMLButtonElement | null>(null);
-  const defaultsByKey = new Map(
-    defaults.map((listing) => [listing.key, listing]),
-  );
-  const savedByKey = new Map(saved.map((listing) => [listing.key, listing]));
-  const listings = [
-    ...defaults.map((listing) => savedByKey.get(listing.key) ?? listing),
-    ...saved.filter((listing) => !defaultsByKey.has(listing.key)),
-  ];
-  const active = activeIndex === null ? null : listings[activeIndex];
+  const active = activeIndex === null ? null : listings?.[activeIndex];
 
   useEffect(() => {
     let cancelled = false;
     async function load() {
-      const { data } = await supabase
-        .from("vehicle_showcase")
-        .select("key, listing_number, vehicle, image_url")
-        .order("created_at");
-      if (!cancelled && data) {
-        setSaved((current) => [
-          ...data.filter(
-            (listing) => !current.some(({ key }) => key === listing.key),
-          ),
-          ...current,
-        ]);
+      setLoadFailed(false);
+      try {
+        const rows = await loadShowcaseListings();
+        if (!cancelled) setListings(rows);
+      } catch {
+        if (!cancelled) setLoadFailed(true);
       }
     }
     void load();
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [loadAttempt]);
+
+  async function remove(listing: Listing) {
+    if (
+      !user ||
+      deleting ||
+      !window.confirm(listing.vehicle + " vitrinden silinsin mi?")
+    )
+      return;
+    setDeleting(listing.key);
+    setDeleteError("");
+    try {
+      const { error } = await supabase.rpc("change_showcase_vehicle", {
+        session_token: getShowcaseToken(),
+        operation: "delete",
+        vehicle_key: listing.key,
+      });
+      if (error?.code === "42501") {
+        setDeleteError(
+          "Bu işlem için aktif bir yetkili PIN’iyle giriş yapmalısınız.",
+        );
+      } else if (error) {
+        throw error;
+      } else {
+        setListings(
+          (current) =>
+            current?.filter(({ key }) => key !== listing.key) ?? null,
+        );
+      }
+    } catch {
+      setDeleteError("Araç silinemedi. Lütfen tekrar deneyin.");
+    } finally {
+      setDeleting(null);
+    }
+  }
 
   function step(direction: number) {
     setActiveIndex((index) =>
-      index === null
+      index === null || !listings?.length
         ? null
         : (index + direction + listings.length) % listings.length,
     );
@@ -238,8 +257,39 @@ export default function VehicleListings() {
         >
           Satışa Açık Vitrin
         </h2>
+        {user && !canManage && (
+          <p className="mt-4 text-sm text-slate-600">
+            Vitrin düzenleme, veritabanı güncellemesi tamamlandığında etkinleşir.
+          </p>
+        )}
+        {loadFailed ? (
+          <p role="alert" className="mt-4">
+            Vitrin yüklenemedi.{" "}
+            <button
+              className="font-semibold text-primary underline"
+              onClick={() => setLoadAttempt((n) => n + 1)}
+            >
+              Tekrar dene
+            </button>
+          </p>
+        ) : !listings ? (
+          <p role="status" className="mt-4 text-slate-600">
+            Vitrin yükleniyor…
+          </p>
+        ) : (
+          listings.length === 0 && (
+            <p className="mt-4 text-slate-600">
+              Şu anda vitrinde araç bulunmuyor.
+            </p>
+          )
+        )}
+        {deleteError && (
+          <p role="alert" className="mt-4 text-red-700">
+            {deleteError}
+          </p>
+        )}
         <ul className="mt-5 grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-5">
-          {canEdit && (
+          {canManage && listings && (
             <li>
               <button
                 type="button"
@@ -254,7 +304,7 @@ export default function VehicleListings() {
               </button>
             </li>
           )}
-          {listings.map((listing, index) => (
+          {listings?.map((listing, index) => (
             <li key={listing.key} className="relative">
               <button
                 type="button"
@@ -275,10 +325,24 @@ export default function VehicleListings() {
                   className="aspect-[960/1198] w-full object-contain"
                 />
               </button>
-              {canEdit && (
+              {canManage && (
+                <button
+                  type="button"
+                  disabled={deleting !== null}
+                  aria-label={listing.vehicle + " ilanını sil"}
+                  onClick={() => void remove(listing)}
+                  className={
+                    iconButton + " absolute left-2 top-2 disabled:opacity-60"
+                  }
+                >
+                  <Trash2 size={17} aria-hidden="true" />
+                </button>
+              )}
+              {canManage && (
                 <button
                   type="button"
                   aria-label={listing.vehicle + " ilanını düzenle"}
+                  title="İlanı düzenle"
                   onClick={(event) => {
                     opener.current = event.currentTarget;
                     setEditor({ listing });
@@ -401,17 +465,19 @@ export default function VehicleListings() {
           if (!open) setEditor(null);
         }}
       >
-        {editor && canEdit && (
+        {editor && canManage && (
           <ListingEditor
             listing={editor.listing}
             restoreFocus={() => opener.current?.focus()}
             onSave={(listing) => {
-              setSaved((current) =>
-                current.some(({ key }) => key === listing.key)
-                  ? current.map((item) =>
-                      item.key === listing.key ? listing : item,
-                    )
-                  : [...current, listing],
+              setListings((current) =>
+                !current
+                  ? current
+                  : current.some(({ key }) => key === listing.key)
+                    ? current.map((item) =>
+                        item.key === listing.key ? listing : item,
+                      )
+                    : [...current, listing],
               );
               setEditor(null);
             }}

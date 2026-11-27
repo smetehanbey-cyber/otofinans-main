@@ -6,12 +6,11 @@ import CustomerRecords from "@/components/admin/CustomerRecords";
 import ArchivedRecords from "@/components/admin/ArchivedRecords";
 import DailyOperationLog from "@/components/admin/DailyOperationLog";
 import AuthorizedPersonsManager from "@/components/admin/AuthorizedPersonsManager";
-import { supabase } from "@/lib/supabase";
-import { getShowcaseAdmin, setShowcaseAdmin } from "@/lib/showcase-admin";
+import { usePanelSession } from "@/lib/showcase-admin";
 
 export default function Admin() {
-  const [isLoggedIn, setIsLoggedIn] = useState(() => Boolean(getShowcaseAdmin()));
-  const [loggedInUser, setLoggedInUser] = useState(getShowcaseAdmin);
+  const { user: loggedInUser, checking, login, logout } = usePanelSession();
+  const [loggingIn, setLoggingIn] = useState(false);
   const [pin, setPin] = useState("");
   const [loginError, setLoginError] = useState("");
   const [shakeError, setShakeError] = useState(false);
@@ -34,6 +33,7 @@ export default function Admin() {
   // Handle Login
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (loggingIn) return;
     setLoginError("");
 
     if (!pin.trim()) {
@@ -46,55 +46,25 @@ export default function Admin() {
       return;
     }
 
+    setLoggingIn(true);
     try {
-      const { data, error } = await supabase
-        .from("authorized_persons")
-        .select("id, name, is_admin, role")
-        .eq("pin", pin)
-        .single();
-
-      if (error) {
-        console.error("Supabase error:", error);
-        setLoginError("Parolayı yanlış girdiniz!");
-        setShakeError(true);
-        setPin("");
-        setTimeout(() => setShakeError(false), 600);
-        return;
-      }
-
-      if (!data) {
-        setLoginError("Parolayı yanlış girdiniz!");
-        setShakeError(true);
-        setPin("");
-        setTimeout(() => setShakeError(false), 600);
-        return;
-      }
-
-      if (data.role && data.role.startsWith("disabled")) {
-        setLoginError("Giriş yetkiniz askıya alınmıştır!");
-        setShakeError(true);
-        setPin("");
-        setTimeout(() => setShakeError(false), 600);
-        return;
-      }
-
-      const user = { id: data.id, name: data.name, pin, is_admin: data.is_admin };
-      setShowcaseAdmin(user.is_admin ? user : null);
-      setLoggedInUser(user);
-      setIsLoggedIn(true);
-      setPin("");
+      await login(pin);
     } catch (error) {
-      console.error("Login error:", error);
-      setLoginError("Giriş başarısız. Lütfen tekrar deneyiniz.");
+      setLoginError(error?.code === "42501"
+        ? "PIN geçersiz veya personel hesabı askıya alınmış."
+        : "Oturum açılamadı. Lütfen tekrar deneyin.");
+      setShakeError(true);
+      setTimeout(() => setShakeError(false), 600);
+    } finally {
+      setLoggingIn(false);
       setPin("");
     }
   };
 
   // Handle Logout
   const handleLogout = () => {
-    setShowcaseAdmin(null);
-    setIsLoggedIn(false);
-    setLoggedInUser(null);
+    void logout();
+    setActiveMenu("customer-records");
     setPin("");
     setLoginError("");
   };
@@ -154,7 +124,8 @@ export default function Admin() {
   }
 
   // Login Screen
-  if (!isLoggedIn) {
+  if (checking) return <p role="status" className="p-6">Oturum kontrol ediliyor…</p>;
+  if (!loggedInUser) {
     return (
       <div className="fixed inset-0 flex items-center justify-center p-4" style={{ backgroundColor: 'rgba(0, 0, 0, 0.3)', color: '#000000' }}>
         <style>{`
@@ -235,6 +206,7 @@ export default function Admin() {
               {/* Login Button */}
               <button
                 type="submit"
+                disabled={loggingIn}
                 className="w-full px-4 py-3 bg-gradient-to-r from-blue-600 to-blue-700 text-white font-semibold rounded-lg hover:from-blue-700 hover:to-blue-800 transition-all shadow-lg"
               >
                 Giriş Yap
@@ -307,7 +279,7 @@ export default function Admin() {
 
           {/* User Info and Logout */}
           <div className={`flex items-center ${isMobile ? 'gap-2 w-full' : 'gap-3 border-l border-gray-200 pl-4'}`}>
-            {loggedInUser?.is_admin && (
+            {loggedInUser && (
               <Link to="/" className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-primary hover:bg-slate-50">
                 Ana sayfa
               </Link>

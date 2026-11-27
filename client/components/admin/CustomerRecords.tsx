@@ -1,12 +1,12 @@
 import { useState, useEffect } from "react";
 import { supabase, Customer } from "@/lib/supabase";
+import { getShowcaseToken } from "@/lib/showcase-admin";
 import { Archive, Edit2, Plus, ChevronUp, ChevronDown, FileText, Smartphone } from "lucide-react";
 import DocumentUploadModal from "./DocumentUploadModal";
 
 interface LoggedInUser {
   id: number;
   name: string;
-  pin: string;
   is_admin: boolean;
 }
 
@@ -72,13 +72,12 @@ export default function CustomerRecords({ loggedInUser }: { loggedInUser: Logged
 
   const fetchAllAuthorizedPersons = async () => {
     try {
-      const { data, error } = await supabase
-        .from("authorized_persons")
-        .select("name")
-        .order("name", { ascending: true });
+      const { data, error } = await supabase.rpc("panel_staff_names", {
+        session_token: getShowcaseToken(),
+      });
       if (error) throw error;
-      if (data) {
-        const names = Array.from(new Set(data.map((p) => p.name).filter(Boolean)));
+      if (Array.isArray(data)) {
+        const names = Array.from(new Set<string>(data.map((p) => p.name).filter(Boolean)));
         setAllAuthorizedPersons(names);
       }
     } catch (err) {

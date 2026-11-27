@@ -5,7 +5,6 @@ import { Edit2, X } from "lucide-react";
 interface LoggedInUser {
   id: number;
   name: string;
-  pin: string;
   is_admin: boolean;
 }
 

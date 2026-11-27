@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import { supabase } from "@/lib/supabase";
+import { getShowcaseToken } from "@/lib/showcase-admin";
 import { UserPlus, Edit2, Trash2, Shield, User, Lock, Unlock, Check, X, RefreshCw } from "lucide-react";
 
 interface AuthorizedPerson {
@@ -8,6 +9,7 @@ interface AuthorizedPerson {
   pin: string;
   role: string;
   is_admin: boolean;
+  protected_account: boolean;
   created_at: string;
   profile_id?: string | null;
 }
@@ -37,7 +39,8 @@ export default function AuthorizedPersonsManager() {
       const { data, error } = await supabase
         .from("authorized_persons")
         .select("*")
-        .order("id", { ascending: true });
+        .order("id", { ascending: true })
+        .setHeader("x-panel-session", getShowcaseToken() ?? "");
 
       if (error) throw error;
       setPersons(data || []);
@@ -92,7 +95,7 @@ export default function AuthorizedPersonsManager() {
             is_admin: isAdmin,
             role: determinedRole,
           },
-        ]);
+        ]).setHeader("x-panel-session", getShowcaseToken() ?? "");
 
       if (error) throw error;
 
@@ -134,11 +137,9 @@ export default function AuthorizedPersonsManager() {
     const currentPerson = persons.find((p) => p.id === id);
     if (!currentPerson) return;
 
-    if (currentPerson.pin === "100900") {
-      if (editPin !== "100900" || !editIsAdmin) {
-        alert("Mete (100900) yöneticisinin PIN kodu veya Admin yetkisi değiştirilemez!");
-        return;
-      }
+    if (currentPerson.protected_account && !editIsAdmin) {
+      alert("Korunan hesabın yönetici yetkisi kaldırılamaz.");
+      return;
     }
 
     const isDisabled = isUserDisabled(currentPerson);
@@ -156,7 +157,8 @@ export default function AuthorizedPersonsManager() {
           is_admin: editIsAdmin,
           role: finalRole,
         })
-        .eq("id", id);
+        .eq("id", id).select("id").single()
+        .setHeader("x-panel-session", getShowcaseToken() ?? "");
 
       if (error) throw error;
 
@@ -174,8 +176,8 @@ export default function AuthorizedPersonsManager() {
     setErrorMsg("");
     setSuccessMsg("");
 
-    if (person.pin === "100900") {
-      alert("Mete (100900) yöneticisinin giriş yetkisi devre dışı bırakılamaz!");
+    if (person.protected_account) {
+      alert("Korunan hesabın giriş yetkisi devre dışı bırakılamaz.");
       return;
     }
 
@@ -200,7 +202,8 @@ export default function AuthorizedPersonsManager() {
       const { error } = await supabase
         .from("authorized_persons")
         .update({ role: newRole })
-        .eq("id", person.id);
+        .eq("id", person.id).select("id").single()
+        .setHeader("x-panel-session", getShowcaseToken() ?? "");
 
       if (error) throw error;
 
@@ -218,8 +221,8 @@ export default function AuthorizedPersonsManager() {
     setSuccessMsg("");
 
     // Prevent anyone from deleting Mete to avoid lockouts!
-    if (person.pin === "100900") {
-      alert("Mete (100900) yöneticisi sistem koruması altındadır ve asla silinemez!");
+    if (person.protected_account) {
+      alert("Korunan hesap silinemez.");
       return;
     }
 
@@ -231,7 +234,8 @@ export default function AuthorizedPersonsManager() {
       const { error } = await supabase
         .from("authorized_persons")
         .delete()
-        .eq("id", person.id);
+        .eq("id", person.id).select("id").single()
+        .setHeader("x-panel-session", getShowcaseToken() ?? "");
 
       if (error) throw error;
 
@@ -490,8 +494,8 @@ export default function AuthorizedPersonsManager() {
                               onClick={() => handleDeletePerson(person)}
                               className="text-red-600 hover:text-red-800 p-1.5 bg-red-50 rounded hover:bg-red-100 transition"
                               title="Sil"
-                              disabled={person.pin === "100900"}
-                              style={{ opacity: person.pin === "100900" ? 0.4 : 1 }}
+                              disabled={person.protected_account}
+                              style={{ opacity: person.protected_account ? 0.4 : 1 }}
                             >
                               <Trash2 className="h-4 w-4" />
                             </button>
