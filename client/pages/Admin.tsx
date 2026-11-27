@@ -1,11 +1,12 @@
 import { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
-import { LogOut, Smartphone, Users, FileText, Archive, Shield } from "lucide-react";
+import { LogOut, Smartphone, Users, FileText, Archive, Shield, ChartCandlestick } from "lucide-react";
 import Header from "@/components/Header";
 import CustomerRecords from "@/components/admin/CustomerRecords";
 import ArchivedRecords from "@/components/admin/ArchivedRecords";
 import DailyOperationLog from "@/components/admin/DailyOperationLog";
 import AuthorizedPersonsManager from "@/components/admin/AuthorizedPersonsManager";
+import VisitAnalytics from "@/components/admin/VisitAnalytics";
 import { usePanelSession } from "@/lib/showcase-admin";
 
 export default function Admin() {
@@ -98,6 +99,8 @@ export default function Admin() {
       component: AuthorizedPersonsManager
     });
   }
+
+  menuItems.push({ id: "analiz", label: "Analiz", icon: ChartCandlestick, component: VisitAnalytics });
 
   const menuGroups = [
     {
@@ -233,7 +236,7 @@ export default function Admin() {
                 {activeMenuItem?.label}
               </h1>
               <p className="text-gray-600 mt-1 text-sm">
-                Müşteri talep ve kayıtlarını yönetin
+                {activeMenu === "analiz" ? "Sitenin günlük ve aylık ziyaretçi sayıları" : "Müşteri talep ve kayıtlarını yönetin"}
               </p>
             </div>
           )}

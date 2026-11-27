@@ -14,6 +14,7 @@ import IsOrtakligi from "./pages/IsOrtakligi";
 import BizeUlas from "./pages/BizeUlas";
 import AdminProtected from "./pages/AdminProtected";
 import NotFound from "./pages/NotFound";
+import VisitTracker from "./components/VisitTracker";
 
 const queryClient = new QueryClient();
 
@@ -23,6 +24,7 @@ const App = () => (
       <Toaster />
       <Sonner />
       <BrowserRouter>
+        <VisitTracker />
         <Routes>
           <Route path="/" element={<Index />} />
           <Route path="/hakkimizda" element={<Hakkimizda />} />
