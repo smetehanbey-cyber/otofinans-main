@@ -54,16 +54,10 @@ export function parseMarketQuotes(payload: unknown): MarketQuotes {
   return quotes;
 }
 
-export const truncgilUrl = "https://finans.truncgil.com/v3/today.json";
-
-export async function fetchMarketSource(url: string, signal: AbortSignal) {
-  try {
-    const response = await fetch(url, {
-      signal,
-      headers: { Accept: "application/json" },
-    });
-    return response.ok ? parseMarketQuotes(await response.json()) : {};
-  } catch {
-    return {};
-  }
+// The daily job runs at 13:00 UTC. Allow one minute for the bulletin to arrive.
+export function nextMarketRefresh(now = new Date()) {
+  const next = new Date(now);
+  next.setUTCHours(13, 1, 0, 0);
+  if (next <= now) next.setUTCDate(next.getUTCDate() + 1);
+  return next.getTime() - now.getTime();
 }

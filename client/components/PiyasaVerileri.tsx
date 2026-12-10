@@ -1,8 +1,7 @@
 import { useEffect, useState } from "react";
 import {
   currencies,
-  fetchMarketSource,
-  truncgilUrl,
+  nextMarketRefresh,
   type MarketQuotes,
 } from "@shared/market-quotes";
 
@@ -14,25 +13,27 @@ const formatRate = new Intl.NumberFormat("tr-TR", {
 export default function PiyasaVerileri() {
   const [quotes, setQuotes] = useState<MarketQuotes>({});
   const [loading, setLoading] = useState(true);
+  const [bulletinDate, setBulletinDate] = useState("");
 
   useEffect(() => {
     const controller = new AbortController();
+    let timer: ReturnType<typeof setTimeout>;
 
     async function refresh() {
       const signal = AbortSignal.any([
         controller.signal,
         AbortSignal.timeout(8000),
       ]);
-      let rates: MarketQuotes = {};
+      const rates: MarketQuotes = {};
       try {
         const response = await fetch("/api/market-data", {
-          cache: "no-store",
           headers: { Accept: "application/json" },
           signal,
         });
         if (response.ok) {
           const data = await response.json();
           if (Array.isArray(data)) {
+            const date = response.headers.get("X-Market-Date");
             for (const { symbol } of currencies) {
               const quote = data.find((item) => item?.symbol === symbol);
               if (
@@ -48,33 +49,26 @@ export default function PiyasaVerileri() {
                 };
               }
             }
+            if (!controller.signal.aborted && Object.keys(rates).length) {
+              setQuotes(rates);
+              setBulletinDate(date?.split("-").reverse().join(".") ?? "");
+            }
           }
         }
       } catch {
-        // Static hosting can serve the SPA document in place of the API.
+        // Keep the last displayed bulletin if the daily snapshot is unavailable.
       }
 
-      if (
-        !controller.signal.aborted &&
-        Object.keys(rates).length < currencies.length
-      ) {
-        const direct = await fetchMarketSource(
-          truncgilUrl,
-          AbortSignal.any([controller.signal, AbortSignal.timeout(4500)]),
-        );
-        rates = { ...direct, ...rates };
-      }
       if (!controller.signal.aborted) {
-        setQuotes(rates);
         setLoading(false);
+        timer = setTimeout(refresh, nextMarketRefresh());
       }
     }
 
     void refresh();
-    const interval = setInterval(refresh, 30_000);
     return () => {
       controller.abort();
-      clearInterval(interval);
+      clearTimeout(timer);
     };
   }, []);
 
@@ -89,6 +83,7 @@ export default function PiyasaVerileri() {
             Piyasa Verileri
           </h2>
           <div className="mx-auto mt-2 h-1 w-16 bg-white" />
+          {bulletinDate && <p className="mt-3 text-sm text-white">TCMB kur bülteni · {bulletinDate}</p>}
         </div>
 
         <div className="grid gap-4 sm:grid-cols-2 sm:gap-6 lg:grid-cols-3">

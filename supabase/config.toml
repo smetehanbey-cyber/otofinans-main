@@ -1,0 +1,3 @@
+[functions.api]
+# Public website routes. Admin operations use separate, authenticated database calls.
+verify_jwt = false

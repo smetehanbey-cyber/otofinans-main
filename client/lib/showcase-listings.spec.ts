@@ -10,7 +10,25 @@ vi.mock("./supabase", () => ({
 }));
 
 describe("showcase schema compatibility", () => {
-  beforeEach(() => query.mockReset());
+  beforeEach(() => {
+    query.mockReset();
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({
+      ok: false, json: async () => ({ code: "PGRST205" }),
+    }));
+  });
+
+  it("reads newest-first metadata and separates preview and original URLs", async () => {
+    vi.mocked(fetch).mockResolvedValueOnce(Response.json([{
+      key: "card", vehicle: "Test", listing_number: "123", image_revision: "revision",
+      thumbnail_path: null, original_path: null,
+    }]));
+    const [card] = await loadShowcaseListings();
+    const url = new URL(String(vi.mocked(fetch).mock.calls[0][0]));
+    expect(url.searchParams.get("order")).toBe("created_at.desc,key.asc");
+    expect(url.searchParams.get("select")).not.toContain("image_url");
+    expect(card.thumbnail_url).toMatch(/revision\/preview$/);
+    expect(card.image_url).toMatch(/revision\/full$/);
+  });
 
   it("shows the bundled cards when the public table is missing", async () => {
     query.mockReturnValue({ error: { code: "PGRST205" } });
@@ -26,8 +44,8 @@ describe("showcase schema compatibility", () => {
       .mockReturnValueOnce({ data: [saved, added] });
     const cards = await loadShowcaseListings();
     expect(cards).toHaveLength(6);
-    expect(cards[0]).toEqual(saved);
-    expect(cards[cards.length - 1]).toEqual(added);
+    expect(cards[0]).toEqual(added);
+    expect(cards[1]).toEqual(saved);
   });
 
   it("keeps a deliberately empty migrated showcase empty", async () => {

@@ -1,0 +1,7 @@
+{
+  "imports": {
+    "express": "npm:express@5.2.1",
+    "cors": "npm:cors@2.8.6",
+    "dotenv/config": "npm:dotenv@17.3.1/config"
+  }
+}

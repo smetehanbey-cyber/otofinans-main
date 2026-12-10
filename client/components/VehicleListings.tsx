@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowUpRight,
   ChevronLeft,
@@ -19,7 +20,7 @@ import {
 } from "@/components/ui/dialog";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { getShowcaseToken, usePanelSession } from "@/lib/showcase-admin";
-import { loadShowcaseListings, type Listing } from "@/lib/showcase-listings";
+import { loadShowcaseListings, makeShowcasePreview, type Listing } from "@/lib/showcase-listings";
 import { supabase } from "@/lib/supabase";
 
 const iconButton =
@@ -32,7 +33,7 @@ function ListingEditor({
   restoreFocus,
 }: {
   listing: Listing | null;
-  onSave: (listing: Listing) => void;
+  onSave: () => void;
   restoreFocus: () => void;
 }) {
   const [busy, setBusy] = useState(false);
@@ -70,8 +71,8 @@ function ListingEditor({
             reader.onerror = () => reject(reader.error);
             reader.readAsDataURL(file);
           })
-        : listing?.image_url;
-      if (!image) {
+        : null;
+      if (!image && !listing) {
         setError("Bir araç görseli seçin.");
         return;
       }
@@ -82,13 +83,14 @@ function ListingEditor({
         vehicle,
         image_url: image,
       };
-      const { error: saveError } = await supabase.rpc("change_showcase_vehicle", {
+      const { error: saveError } = await supabase.rpc("save_showcase_card", {
         operation: listing ? "edit" : "add",
         session_token: token,
         vehicle_key: next.key,
         number_value: next.listing_number,
         vehicle_name: next.vehicle,
         image_value: next.image_url,
+        preview_value: file.size ? await makeShowcasePreview(file) : null,
       });
       if (saveError?.code === "P0002") {
         setError("Bu ilan vitrinden kaldırılmış. Güncel liste için sayfayı yenileyin.");
@@ -105,7 +107,7 @@ function ListingEditor({
         return;
       }
       if (saveError) throw saveError;
-      onSave(next);
+      onSave();
     } catch {
       setError("Araç kaydedilemedi. Lütfen tekrar deneyin.");
     } finally {
@@ -173,38 +175,48 @@ function ListingEditor({
   );
 }
 
+function ExpandedPhoto({ listing }: { listing: Listing }) {
+  const [loaded, setLoaded] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const preview = listing.thumbnail_url;
+  return <>
+    {!loaded && preview && <img src={preview} alt="" aria-hidden="true"
+      className="max-h-[calc(100dvh-7rem)] max-w-full rounded-xl object-contain" />}
+    <img src={listing.image_url} alt={listing.vehicle} fetchPriority="high"
+      onLoad={() => setLoaded(true)} onError={() => setFailed(true)}
+      className={(!loaded && preview ? "absolute inset-0 opacity-0 " : "") +
+        "max-h-[calc(100dvh-7rem)] max-w-full rounded-xl object-contain"} />
+    {failed && <p role="status" className="text-sm text-white">Tam boy görsel yüklenemedi.</p>}
+  </>;
+}
+
+const catalogKey = ["showcase-catalog"] as const;
+
 export default function VehicleListings() {
   const { user } = usePanelSession();
   const canManage = Boolean(user && getShowcaseToken());
-  const [listings, setListings] = useState<Listing[] | null>(null);
-  const [loadAttempt, setLoadAttempt] = useState(0);
-  const [loadFailed, setLoadFailed] = useState(false);
+  const cache = useQueryClient();
+  const { data: listings, isError: loadFailed, refetch } = useQuery({
+    queryKey: catalogKey, queryFn: ({ signal }) => loadShowcaseListings(signal),
+  });
   const [deleting, setDeleting] = useState<string | null>(null);
   const [deleteError, setDeleteError] = useState("");
-  const [activeIndex, setActiveIndex] = useState<number | null>(null);
+  const [activeKey, setActiveKey] = useState<string | null>(null);
   const [editor, setEditor] = useState<{ listing: Listing | null } | null>(
     null,
   );
   const touchStart = useRef<{ x: number; y: number } | null>(null);
   const opener = useRef<HTMLButtonElement | null>(null);
-  const active = activeIndex === null ? null : listings?.[activeIndex];
+  const activeIndex = listings?.findIndex((item) => item.key === activeKey) ?? -1;
+  const active = listings?.[activeIndex];
 
   useEffect(() => {
-    let cancelled = false;
-    async function load() {
-      setLoadFailed(false);
-      try {
-        const rows = await loadShowcaseListings();
-        if (!cancelled) setListings(rows);
-      } catch {
-        if (!cancelled) setLoadFailed(true);
-      }
-    }
-    void load();
-    return () => {
-      cancelled = true;
-    };
-  }, [loadAttempt]);
+    const sync = () => { void cache.invalidateQueries({ queryKey: catalogKey }); };
+    const channel = supabase.channel("public-showcase-cards")
+      .on("postgres_changes", { event: "*", schema: "public", table: "showcase_catalog" }, sync)
+      .subscribe(status => { if (status === "SUBSCRIBED") sync(); });
+    return () => { void supabase.removeChannel(channel); };
+  }, [cache]);
 
   async function remove(listing: Listing) {
     if (
@@ -228,10 +240,8 @@ export default function VehicleListings() {
       } else if (error) {
         throw error;
       } else {
-        setListings(
-          (current) =>
-            current?.filter(({ key }) => key !== listing.key) ?? null,
-        );
+        cache.setQueryData<Listing[]>(catalogKey, current => current?.filter(({ key }) => key !== listing.key));
+        void refetch();
       }
     } catch {
       setDeleteError("Araç silinemedi. Lütfen tekrar deneyin.");
@@ -241,11 +251,8 @@ export default function VehicleListings() {
   }
 
   function step(direction: number) {
-    setActiveIndex((index) =>
-      index === null || !listings?.length
-        ? null
-        : (index + direction + listings.length) % listings.length,
-    );
+    if (listings?.length && activeIndex >= 0)
+      setActiveKey(listings[(activeIndex + direction + listings.length) % listings.length].key);
   }
 
   return (
@@ -267,7 +274,7 @@ export default function VehicleListings() {
             Vitrin yüklenemedi.{" "}
             <button
               className="font-semibold text-primary underline"
-              onClick={() => setLoadAttempt((n) => n + 1)}
+              onClick={() => void refetch()}
             >
               Tekrar dene
             </button>
@@ -304,19 +311,19 @@ export default function VehicleListings() {
               </button>
             </li>
           )}
-          {listings?.map((listing, index) => (
+          {listings?.map((listing) => (
             <li key={listing.key} className="relative">
               <button
                 type="button"
                 aria-label={listing.vehicle + " görselini aç"}
                 onClick={(event) => {
                   opener.current = event.currentTarget;
-                  setActiveIndex(index);
+                  setActiveKey(listing.key);
                 }}
                 className="block w-full overflow-hidden rounded-xl border border-slate-200 transition hover:border-primary hover:shadow-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
               >
                 <img
-                  src={listing.image_url}
+                  src={listing.thumbnail_url ?? listing.image_url}
                   alt={listing.vehicle}
                   width={960}
                   height={1198}
@@ -360,7 +367,7 @@ export default function VehicleListings() {
       <Dialog
         open={Boolean(active)}
         onOpenChange={(open) => {
-          if (!open) setActiveIndex(null);
+          if (!open) setActiveKey(null);
         }}
       >
         <DialogPortal>
@@ -386,7 +393,7 @@ export default function VehicleListings() {
               <div className="pointer-events-auto relative flex w-fit max-w-full flex-col items-center gap-3 rounded-2xl bg-blue-950 p-2 shadow-2xl animate-in fade-in zoom-in-95 duration-200 motion-reduce:animate-none">
                 <DialogTitle className="sr-only">{active.vehicle}</DialogTitle>
                 <DialogDescription className="sr-only">
-                  {(activeIndex ?? 0) + 1} / {listings.length}
+                  {activeIndex + 1} / {listings.length}
                 </DialogDescription>
                 <DialogClose
                   aria-label="Görseli kapat"
@@ -414,12 +421,7 @@ export default function VehicleListings() {
                       step(dx < 0 ? 1 : -1);
                   }}
                 >
-                  <img
-                    key={active.key}
-                    src={active.image_url}
-                    alt={active.vehicle}
-                    className="max-h-[calc(100dvh-7rem)] max-w-full rounded-xl object-contain animate-in fade-in duration-200 motion-reduce:animate-none"
-                  />
+                  <ExpandedPhoto key={active.image_url} listing={active} />
                   <button
                     type="button"
                     aria-label="Önceki araç"
@@ -469,16 +471,8 @@ export default function VehicleListings() {
           <ListingEditor
             listing={editor.listing}
             restoreFocus={() => opener.current?.focus()}
-            onSave={(listing) => {
-              setListings((current) =>
-                !current
-                  ? current
-                  : current.some(({ key }) => key === listing.key)
-                    ? current.map((item) =>
-                        item.key === listing.key ? listing : item,
-                      )
-                    : [...current, listing],
-              );
+            onSave={() => {
+              void refetch();
               setEditor(null);
             }}
           />

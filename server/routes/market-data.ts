@@ -1,33 +1,26 @@
 import type { Request, Response } from "express";
-import {
-  currencies,
-  fetchMarketSource,
-  truncgilUrl,
-} from "../../shared/market-quotes";
+import { currencies, nextMarketRefresh, parseMarketQuotes } from "../../shared/market-quotes";
+import { supabaseUrl, supabaseKey } from "../../shared/supabase-public";
 
-export async function handleMarketData(
-  _req: Request,
-  res: Response,
-): Promise<void> {
-  const [primary, secondary] = await Promise.all([
-    fetchMarketSource(truncgilUrl, AbortSignal.timeout(4500)),
-    fetchMarketSource(
-      "https://api.genelpara.com/embed/para-birimleri.json",
-      AbortSignal.timeout(4500),
-    ),
-  ]);
-  const quotes = { ...secondary, ...primary };
-  const rates = currencies.flatMap(({ symbol, name }, index) => {
-    const quote = quotes[symbol];
-    return quote ? [{ id: index + 1, symbol, name, ...quote }] : [];
-  });
-
-  if (!rates.length) {
-    res
-      .set("Cache-Control", "no-store")
-      .status(503)
-      .json({ error: "Market data unavailable" });
-    return;
+export async function handleMarketData(_req: Request, res: Response) {
+  try {
+    const response = await fetch(
+      supabaseUrl + "/rest/v1/daily_market_quotes?select=quotes",
+      { headers: { apikey: supabaseKey }, signal: AbortSignal.timeout(6000) },
+    );
+    if (!response.ok) throw new Error("Market snapshot unavailable");
+    const [snapshot] = await response.json();
+    const quotes = parseMarketQuotes(snapshot?.quotes);
+    const rates = currencies.flatMap(({ symbol, name }, index) => {
+      const quote = quotes[symbol];
+      return quote ? [{ id: index + 1, symbol, name, ...quote }] : [];
+    });
+    if (!rates.length) throw new Error("Empty market snapshot");
+    const seconds = Math.floor(nextMarketRefresh() / 1000);
+    res.set("Cache-Control", `public, max-age=${seconds}, s-maxage=${seconds}`);
+    res.set("X-Market-Date", snapshot.quotes.USD.Date);
+    res.json(rates);
+  } catch {
+    res.set("Cache-Control", "no-store").status(503).json({ error: "Market data unavailable" });
   }
-  res.set("Cache-Control", "public, max-age=15, s-maxage=30").json(rates);
 }

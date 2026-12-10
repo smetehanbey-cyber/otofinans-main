@@ -1,0 +1,17 @@
+{
+  "hosting": {
+    "public": "dist/spa",
+    "predeploy": ["npm run build:client"],
+    "ignore": ["firebase.json", "**/.*", "**/node_modules/**"],
+    "redirects": [
+      {
+        "source": "/api/:endpoint",
+        "destination": "https://fqevluscuzzvzgkzmrrj.supabase.co/functions/v1/api/:endpoint",
+        "type": 307
+      }
+    ],
+    "rewrites": [
+      { "source": "**", "destination": "/index.html" }
+    ]
+  }
+}

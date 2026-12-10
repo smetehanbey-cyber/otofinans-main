@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { parseMarketQuotes } from "./market-quotes";
+import { nextMarketRefresh, parseMarketQuotes } from "./market-quotes";
+
+it("expires the daily cache at 16:01 Istanbul time, including across year end", () => {
+  expect(nextMarketRefresh(new Date("2026-12-31T13:00:59Z"))).toBe(1000);
+  expect(nextMarketRefresh(new Date("2026-12-31T13:01:00Z"))).toBe(86_400_000);
+});
 
 describe("parseMarketQuotes", () => {
   it("reads all three currency pairs from the Trunçgil v3 response", () => {

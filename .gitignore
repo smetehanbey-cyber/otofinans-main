@@ -1,1 +1,7 @@
 node_modules
+/dist/
+/functions/lib/
+/supabase/functions/api/lib/
+/.firebase/
+/supabase/.temp/
+firebase-debug*.log
